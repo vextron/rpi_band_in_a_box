@@ -1,0 +1,60 @@
+{
+  "name": "Rock Concert 2024",
+  "sets": [
+    {
+      "name": "Set 1",
+      "songs": [
+        {
+          "title": "Sweet Child O' Mine",
+          "artist": "Guns N' Roses",
+          "midi_file": "midi/sweet_child.mid",
+          "duration": 356,
+          "key": "D Major",
+          "tempo": 125,
+          "notes": "Classic rock opener, watch for tempo changes in solo"
+        },
+        {
+          "title": "Bohemian Rhapsody",
+          "artist": "Queen",
+          "midi_file": "midi/bohemian_rhapsody.mid",
+          "duration": 354,
+          "key": "Bb Major",
+          "tempo": 72,
+          "notes": "Multiple tempo and key changes, complex arrangement"
+        },
+        {
+          "title": "Hotel California",
+          "artist": "Eagles",
+          "midi_file": "midi/hotel_california.mid",
+          "duration": 391,
+          "key": "B Minor",
+          "tempo": 75,
+          "notes": "Long guitar solos, extended outro"
+        }
+      ]
+    },
+    {
+      "name": "Set 2",
+      "songs": [
+        {
+          "title": "Stairway to Heaven",
+          "artist": "Led Zeppelin",
+          "midi_file": "midi/stairway.mid",
+          "duration": 482,
+          "key": "A Minor",
+          "tempo": 82,
+          "notes": "Builds from acoustic to electric, dynamic changes"
+        },
+        {
+          "title": "Free Bird",
+          "artist": "Lynyrd Skynyrd",
+          "midi_file": "midi/free_bird.mid",
+          "duration": 548,
+          "key": "G Major",
+          "tempo": 65,
+          "notes": "Extended guitar solo section, tempo increases"
+        }
+      ]
+    }
+  ]
+}
