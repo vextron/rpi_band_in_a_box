@@ -10,7 +10,7 @@ from enum import Enum
 
 import RPi.GPIO as GPIO
 from midi_player import MIDIPlayer
-from display import BandDisplay
+from touchscreen_display import TouchscreenDisplay
 from sd_card_manager import SDCardManager
 
 
@@ -84,27 +84,25 @@ class BandInABox:
         self.current_song_index: int = 0
         self.playback_state: PlaybackState = PlaybackState.STOPPED
         self.midi_player = MIDIPlayer()
-        self.display = BandDisplay()
+        self.display = TouchscreenDisplay()
         self.sd_manager = SDCardManager()
-        self.menu_mode = False
         self.available_setlists = []
-        self.selected_setlist_index = 0
         
-        # GPIO pins for buttons
+        # GPIO pins for buttons (Select button removed - using touchscreen)
         self.PLAY_PAUSE_PIN = 18
         self.STOP_PIN = 19
         self.NEXT_PIN = 20
         self.PREV_PIN = 21
-        self.SELECT_PIN = 16  # Additional button for setlist selection
         
         self.setup_gpio()
+        self.setup_display_callbacks()
         
     def setup_gpio(self):
         """Setup GPIO pins for button inputs"""
         GPIO.setmode(GPIO.BCM)
         
         # Setup button pins as inputs with pull-up resistors
-        pins = [self.PLAY_PAUSE_PIN, self.STOP_PIN, self.NEXT_PIN, self.PREV_PIN, self.SELECT_PIN]
+        pins = [self.PLAY_PAUSE_PIN, self.STOP_PIN, self.NEXT_PIN, self.PREV_PIN]
         for pin in pins:
             GPIO.setup(pin, GPIO.IN, pull_up_down=GPIO.PUD_UP)
             
@@ -117,8 +115,18 @@ class BandInABox:
                             callback=self.next_callback, bouncetime=300)
         GPIO.add_event_detect(self.PREV_PIN, GPIO.FALLING, 
                             callback=self.prev_callback, bouncetime=300)
-        GPIO.add_event_detect(self.SELECT_PIN, GPIO.FALLING, 
-                            callback=self.select_callback, bouncetime=300)
+                            
+    def setup_display_callbacks(self):
+        """Setup touchscreen display callbacks"""
+        self.display.on_setlist_select = self.load_setlist_from_display
+        
+    def load_setlist_from_display(self, setlist_name: str):
+        """Load setlist selected from touchscreen"""
+        if self.load_setlist(setlist_name):
+            self.display.show_message(f"Loaded: {setlist_name}")
+            self.stop()  # Stop any current playback
+        else:
+            self.display.show_message("Error loading setlist!")
         
     def load_setlist(self, setlist_name: str) -> bool:
         """Load a setlist from SD card"""
@@ -165,9 +173,6 @@ class BandInABox:
         
     def play_pause_callback(self, channel):
         """Handle play/pause button press"""
-        if self.menu_mode:
-            return  # Ignore in menu mode
-            
         if self.playback_state == PlaybackState.STOPPED:
             self.play()
         elif self.playback_state == PlaybackState.PLAYING:
@@ -177,31 +182,15 @@ class BandInABox:
             
     def stop_callback(self, channel):
         """Handle stop button press"""
-        if self.menu_mode:
-            self.exit_menu_mode()
-        else:
-            self.stop()
+        self.stop()
         
     def next_callback(self, channel):
         """Handle next button press"""
-        if self.menu_mode:
-            self.navigate_menu(1)
-        else:
-            self.next_song()
+        self.next_song()
         
     def prev_callback(self, channel):
         """Handle previous button press"""
-        if self.menu_mode:
-            self.navigate_menu(-1)
-        else:
-            self.previous_song()
-            
-    def select_callback(self, channel):
-        """Handle select button press (long press to enter menu)"""
-        if self.menu_mode:
-            self.select_setlist()
-        else:
-            self.enter_menu_mode()
+        self.previous_song()
         
     def play(self):
         """Start playing current song"""
@@ -260,44 +249,6 @@ class BandInABox:
             
         self.stop()
         
-    def enter_menu_mode(self):
-        """Enter setlist selection menu"""
-        self.menu_mode = True
-        self.available_setlists = self.get_available_setlists()
-        if not self.available_setlists:
-            self.display.show_message("No setlists found!")
-            self.menu_mode = False
-            return
-        self.selected_setlist_index = 0
-        
-    def exit_menu_mode(self):
-        """Exit setlist selection menu"""
-        self.menu_mode = False
-        
-    def navigate_menu(self, direction: int):
-        """Navigate through setlist menu"""
-        if not self.available_setlists:
-            return
-        self.selected_setlist_index += direction
-        if self.selected_setlist_index < 0:
-            self.selected_setlist_index = len(self.available_setlists) - 1
-        elif self.selected_setlist_index >= len(self.available_setlists):
-            self.selected_setlist_index = 0
-            
-    def select_setlist(self):
-        """Select the currently highlighted setlist"""
-        if not self.available_setlists:
-            return
-        
-        selected_name = self.available_setlists[self.selected_setlist_index]
-        
-        if self.load_setlist(selected_name):
-            self.display.show_message(f"Loaded: {selected_name}")
-            self.stop()  # Stop any current playback
-        else:
-            self.display.show_message("Error loading setlist!")
-            
-        self.exit_menu_mode()
         
     def update_display(self):
         """Update the display with current information"""
@@ -307,50 +258,56 @@ class BandInABox:
                 self.display.show_message("Insert Music SD Card")
                 return
                 
-        if self.menu_mode:
-            # Show setlist selection menu
-            if not self.available_setlists:
-                self.available_setlists = self.get_available_setlists()
-                if not self.available_setlists:
-                    self.display.show_message("No setlists on SD card")
-                    self.exit_menu_mode()
-                    return
-                    
-            self.display.show_menu("Select Setlist:", self.available_setlists, 
-                                 self.selected_setlist_index)
-        else:
-            # Show normal playback display
-            current_song = self.get_current_song()
-            setlist_name = self.get_current_setlist_name()
-            set_name = self.get_current_set_name()
-            position = self.midi_player.get_position_formatted()
-            notes = self.midi_player.current_notes
+        # Update available setlists on display
+        if not self.available_setlists:
+            self.available_setlists = self.get_available_setlists()
+            self.display.update_setlists(self.available_setlists)
             
-            self.display.update(setlist_name, set_name, current_song, 
-                              position, notes, self.playback_state.value)
+        # Show current playback information
+        current_song = self.get_current_song()
+        setlist_name = self.get_current_setlist_name()
+        set_name = self.get_current_set_name()
+        position = self.midi_player.get_position_formatted()
+        notes = self.midi_player.current_notes
+        
+        self.display.update(setlist_name, set_name, current_song, 
+                          position, notes, self.playback_state.value)
         
     def run(self):
         """Main application loop"""
         try:
-            print("Band in a Box started. Press Ctrl+C to exit.")
-            last_time = time.time()
+            print("Band in a Box started with touchscreen interface.")
             
-            while True:
-                current_time = time.time()
-                delta_time = current_time - last_time
-                last_time = current_time
-                
-                # MIDI player updates its own position internally
-                
-                # Update display every 100ms
-                self.update_display()
-                
-                time.sleep(0.1)
+            # Start display update thread
+            self.start_update_thread()
+            
+            # Run the GUI main loop
+            self.display.run()
                 
         except KeyboardInterrupt:
             print("\nShutting down...")
         finally:
-            GPIO.cleanup()
+            self.cleanup()
+            
+    def start_update_thread(self):
+        """Start background thread for display updates"""
+        def update_loop():
+            while hasattr(self, 'display') and self.display.root:
+                try:
+                    self.update_display()
+                    time.sleep(0.1)  # Update every 100ms
+                except Exception as e:
+                    print(f"Update error: {e}")
+                    break
+                    
+        update_thread = threading.Thread(target=update_loop, daemon=True)
+        update_thread.start()
+        
+    def cleanup(self):
+        """Clean up resources"""
+        GPIO.cleanup()
+        if hasattr(self, 'display'):
+            self.display.destroy()
 
 
 if __name__ == "__main__":

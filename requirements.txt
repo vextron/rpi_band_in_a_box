@@ -1,5 +1,4 @@
 RPi.GPIO>=0.7.1
 pyserial>=3.5
 mido>=1.2.10
-luma.oled>=3.8.1
 psutil>=5.8.0
